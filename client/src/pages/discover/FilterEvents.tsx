@@ -6,19 +6,20 @@ import { Async } from '../../components/States';
 import { EventList } from '../../components/EventCard';
 import { CategoryChips } from '../../components/CategoryChips';
 
-const RANGES: Record<string, { label: string; days?: number }> = {
+const RANGES: Record<string, { label: string }> = {
   any: { label: 'Any date' },
-  today: { label: 'Today', days: 0 },
-  week: { label: 'This week', days: 7 },
-  month: { label: 'This month', days: 30 },
+  today: { label: 'Today' },
+  week: { label: 'This week' },
+  month: { label: 'This month' },
 };
 
+// End of the current calendar day, week (through Sunday) or month.
 function rangeEnd(key: string): string | undefined {
-  const r = RANGES[key];
-  if (!r || r.days === undefined) return undefined;
   const d = new Date();
+  if (key === 'week') d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  else if (key === 'month') d.setMonth(d.getMonth() + 1, 0);
+  else if (key !== 'today') return undefined;
   d.setHours(23, 59, 59, 999);
-  d.setDate(d.getDate() + r.days);
   return d.toISOString();
 }
 
