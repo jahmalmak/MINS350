@@ -18,6 +18,7 @@ export default function EditProfile() {
       <ProfileForm
         initial={{ name: user.name, email: user.email, role: user.role === 'organizer' ? 'organizer' : 'student' }}
         submitLabel="Save changes"
+        showRole={user.role !== 'admin'}
         busy={busy}
         onSubmit={async (v) => {
           setBusy(true);

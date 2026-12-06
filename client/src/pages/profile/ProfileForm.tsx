@@ -8,8 +8,9 @@ export interface ProfileValues {
   role: 'student' | 'organizer';
 }
 
-export function ProfileForm({ initial, submitLabel, busy, onSubmit }: {
+export function ProfileForm({ initial, submitLabel, busy, onSubmit, showRole = true }: {
   initial: ProfileValues;
+  showRole?: boolean;
   submitLabel: string;
   busy: boolean;
   onSubmit: (v: ProfileValues) => void;
@@ -40,7 +41,7 @@ export function ProfileForm({ initial, submitLabel, busy, onSubmit }: {
           aria-describedby={errors.email ? 'email-error' : undefined}
           onChange={(e) => setV({ ...v, email: e.target.value })} />
       </Field>
-      <fieldset className="field">
+      {showRole && <fieldset className="field">
         <legend>I am a…</legend>
         {(['student', 'organizer'] as const).map((r) => (
           <label key={r} className="radio">
@@ -48,7 +49,7 @@ export function ProfileForm({ initial, submitLabel, busy, onSubmit }: {
             {r === 'student' ? 'Student' : 'Student organizer (I post events)'}
           </label>
         ))}
-      </fieldset>
+      </fieldset>}
       <button className="btn primary block" type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</button>
     </form>
   );
