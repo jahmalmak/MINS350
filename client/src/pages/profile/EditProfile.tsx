@@ -22,7 +22,7 @@ export default function EditProfile() {
         onSubmit={async (v) => {
           setBusy(true);
           try {
-            await api.updateUser(user.user_id, v);
+            await api.updateUser(user.user_id, user.role === 'admin' ? { name: v.name, email: v.email } : v);
             await refresh();
             setMsg({ kind: 'success', text: 'Profile saved.' });
           } catch (e) {

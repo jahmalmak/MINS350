@@ -62,7 +62,7 @@ export const api = {
   user: (id: string) => request<UserProfile>(`/users/${id}`),
   createUser: (input: { name: string; email: string; role: 'student' | 'organizer' }) =>
     request<UserProfile>('/users', json('POST', input)),
-  updateUser: (id: string, input: { name: string; email: string; role: 'student' | 'organizer' }) =>
+  updateUser: (id: string, input: { name: string; email: string; role?: 'student' | 'organizer' }) =>
     request<UserProfile>(`/users/${id}`, json('PUT', input)),
   setInterests: (id: string, categoryIds: string[]) =>
     request<UserProfile>(`/users/${id}/interests`, json('PUT', { category_ids: categoryIds })),
