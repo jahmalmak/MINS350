@@ -193,10 +193,17 @@ paths:
       summary: List profiles (demo "continue as" list)
       responses:
         '200':
-          description: Users ordered by name
+          description: Users ordered by name (no emails)
           content:
             application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/UserSummary' } }
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    user_id: { type: string, format: uuid }
+                    name: { type: string }
+                    role: { type: string, enum: [student, organizer, admin] }
     post:
       tags: [Users]
       summary: Create profile
@@ -256,7 +263,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/UserId' }]
     put:
       tags: [Users]
-      summary: Select interests (replaces the list)
+      summary: Select interests (replaces the list; 400 if any category_id is unknown)
       requestBody:
         required: true
         content:

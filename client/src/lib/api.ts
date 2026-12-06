@@ -58,7 +58,7 @@ export const api = {
   organizations: (q?: string) => request<Organization[]>(`/organizations${qs({ q })}`),
   organization: (id: string) => request<Organization & { events: EventItem[] }>(`/organizations/${id}`),
 
-  users: () => request<UserSummary[]>('/users'),
+  users: () => request<Omit<UserSummary, 'email'>[]>('/users'),
   user: (id: string) => request<UserProfile>(`/users/${id}`),
   createUser: (input: { name: string; email: string; role: 'student' | 'organizer' }) =>
     request<UserProfile>('/users', json('POST', input)),
