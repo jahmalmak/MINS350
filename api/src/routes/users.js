@@ -61,6 +61,10 @@ router.put('/:userId/interests', asyncHandler(async (req, res) => {
   const ids = req.body?.category_ids;
   if (!Array.isArray(ids)) throw badRequest('category_ids must be an array of UUIDs');
   const unique = [...new Set(ids.map((id) => v.uuid(id, 'category_ids[]')))];
+  if (unique.length) {
+    const found = unwrap(await supabase.from('category').select('category_id').in('category_id', unique));
+    if (found.length !== unique.length) throw badRequest('category_ids contains an unknown category');
+  }
   unwrap(await supabase.from('user_interest').delete().eq('user_id', userId));
   if (unique.length) {
     unwrap(await supabase.from('user_interest').insert(unique.map((category_id) => ({ user_id: userId, category_id }))));
