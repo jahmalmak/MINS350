@@ -28,7 +28,7 @@ export default function Welcome() {
                   <button className="menu-btn" onClick={() => { signIn(u.user_id); navigate('/'); }}>
                     <span>
                       <strong>{u.name}</strong>
-                      <span className="muted small block">{u.email} · {u.role}</span>
+                      <span className="muted small block">{u.role}</span>
                     </span>
                     <span aria-hidden="true">›</span>
                   </button>

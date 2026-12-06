@@ -21,7 +21,7 @@ const userParam = (req) => v.uuid(req.params.userId, 'userId');
 
 // Demo "log in as" list; no auth in Prototype 2.
 router.get('/', asyncHandler(async (req, res) => {
-  res.json(unwrap(await supabase.from('user_profile').select('user_id, name, email, role').order('name')));
+  res.json(unwrap(await supabase.from('user_profile').select('user_id, name, role').order('name')));
 }));
 
 // Create Profile
