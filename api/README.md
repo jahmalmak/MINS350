@@ -47,8 +47,8 @@ From the repo root, with the API running:
 BASE_URL=http://localhost:3000/api ./tests/smoke.sh
 ```
 
-It calls 8 read routes, save / duplicate-save / unsave / RSVP writes, and 4 invalid requests (expects 4xx).
-It cleans up the saved event it creates, prints PASS/FAIL per check and exits non-zero if any check fails.
+It calls 10 read routes, save / duplicate-save / unsave / RSVP / cancel-RSVP writes, and 4 invalid requests (expects 4xx).
+Writes use an event the test user hasn't touched and are undone, so seed data is unchanged. It prints PASS/FAIL per check and exits non-zero if any check fails.
 Optional env vars: `TEST_USER_ID` (default: seed user Maya Thompson), `API_TOKEN` (sent as a bearer token if set).
 
 ## Routes

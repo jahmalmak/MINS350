@@ -46,27 +46,36 @@ echo "Smoke testing ${BASE_URL} as user ${TEST_USER_ID}"
 check "GET health"              200 GET "/health" "" '"database":"connected"'
 check "GET categories"          200 GET "/categories" "" '"category_name"'
 check "GET events"              200 GET "/events" "" '"event_name"'
-EVENT_ID="$(grep -o '"event_id":"[0-9a-f-]\{36\}"' "$BODY" | head -1 | cut -d'"' -f4 || true)"
+EVENT_IDS="$(grep -o '"event_id":"[0-9a-f-]\{36\}"' "$BODY" | cut -d'"' -f4 | awk '!seen[$0]++' || true)"
+EVENT_ID="$(echo "$EVENT_IDS" | head -1)"
 if [[ -z "$EVENT_ID" ]]; then echo "FAIL  no events returned; run db/02_seed.sql"; exit 1; fi
 check "GET event details"       200 GET "/events/${EVENT_ID}" "" '"going_count"'
 check "GET nearby events (map)" 200 GET "/events?lat=37.3352&lng=-121.8811&radius_miles=5" "" '"distance_miles"'
 check "GET organizations"       200 GET "/organizations" "" '"organization_name"'
 check "GET user profile"        200 GET "/users/${TEST_USER_ID}" "" '"interests"'
 check "GET notifications"       200 GET "/users/${TEST_USER_ID}/notifications" ""
+check "GET saved events"        200 GET "/users/${TEST_USER_ID}/saved-events" ""
+SAVED="$(cat "$BODY")"
+check "GET RSVPs"               200 GET "/users/${TEST_USER_ID}/rsvps" ""
+RSVPS="$(cat "$BODY")"
 
-# Writes (cleaned up afterwards so the script can be re-run)
-curl -s -o /dev/null -X DELETE "${AUTH[@]}" "${BASE_URL}/users/${TEST_USER_ID}/saved-events/${EVENT_ID}" || true
-check "POST save event"         201 POST "/users/${TEST_USER_ID}/saved-events" "{\"event_id\":\"${EVENT_ID}\"}" '"saved_event_id"'
-check "POST duplicate save"     409 POST "/users/${TEST_USER_ID}/saved-events" "{\"event_id\":\"${EVENT_ID}\"}"
-check "GET saved events"        200 GET "/users/${TEST_USER_ID}/saved-events" "" "$EVENT_ID"
-check "DELETE saved event"      204 DELETE "/users/${TEST_USER_ID}/saved-events/${EVENT_ID}"
-check "PUT RSVP"                200 PUT "/users/${TEST_USER_ID}/rsvps/${EVENT_ID}" '{"status":"interested"}' '"status":"interested"'
+# Writes use an event the user has neither saved nor RSVP'd, and undo themselves, so seed data is unchanged.
+WRITE_ID=""
+for id in $EVENT_IDS; do
+  if [[ "$SAVED" != *"$id"* && "$RSVPS" != *"$id"* ]]; then WRITE_ID="$id"; break; fi
+done
+if [[ -z "$WRITE_ID" ]]; then echo "FAIL  user ${TEST_USER_ID} has saved/RSVP'd every event; set TEST_USER_ID"; exit 1; fi
+check "POST save event"         201 POST "/users/${TEST_USER_ID}/saved-events" "{\"event_id\":\"${WRITE_ID}\"}" '"saved_event_id"'
+check "POST duplicate save"     409 POST "/users/${TEST_USER_ID}/saved-events" "{\"event_id\":\"${WRITE_ID}\"}"
+check "DELETE saved event"      204 DELETE "/users/${TEST_USER_ID}/saved-events/${WRITE_ID}"
+check "PUT RSVP"                200 PUT "/users/${TEST_USER_ID}/rsvps/${WRITE_ID}" '{"status":"interested"}' '"status":"interested"'
+check "DELETE RSVP"             204 DELETE "/users/${TEST_USER_ID}/rsvps/${WRITE_ID}"
 
 # Error handling
 check "GET invalid event id"    400 GET "/events/not-a-uuid"
 check "GET unknown user"        404 GET "/users/00000000-0000-4000-8000-000000000000"
 check "POST invalid event"      400 POST "/events" '{"event_name":""}'
-check "PUT invalid RSVP status" 400 PUT "/users/${TEST_USER_ID}/rsvps/${EVENT_ID}" '{"status":"maybe"}'
+check "PUT invalid RSVP status" 400 PUT "/users/${TEST_USER_ID}/rsvps/${WRITE_ID}" '{"status":"maybe"}'
 
 echo "----"
 echo "${PASS} passed, ${FAIL} failed"
