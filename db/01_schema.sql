@@ -98,3 +98,9 @@ CREATE TABLE notification (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_notification_user ON notification (user_id, created_at DESC);
+
+-- Newer Supabase projects don't grant API roles access to new tables. The Express API uses service_role only.
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  user_profile, category, user_interest, organization, event, saved_event, rsvp, notification
+TO service_role;
