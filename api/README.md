@@ -25,6 +25,7 @@ Copy `.env.example` (repo root) to `.env` in the repo root or in `api/`. **Never
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Supabase → Project Settings → API → `service_role` key (server only) |
 | `SUPABASE_ANON_KEY` | no | Stored for completeness; the API and client do not use it |
 | `PORT` | no | API port, default `3000` |
+| `HOST` | no | Interface to bind, default `127.0.0.1` (local only) |
 | `CORS_ORIGIN` | no | Allowed browser origin(s), comma-separated, default `http://localhost:5173` |
 
 ## Run

@@ -1,6 +1,8 @@
 import { app } from './app.js';
 import { config } from './config.js';
 
-app.listen(config.port, () => {
-  console.log(`Student Event App API listening on http://localhost:${config.port}`);
+const host = process.env.HOST || '127.0.0.1';
+
+app.listen(config.port, host, () => {
+  console.log(`Student Event App API listening on http://${host}:${config.port}`);
 });
