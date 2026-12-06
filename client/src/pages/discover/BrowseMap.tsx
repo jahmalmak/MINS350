@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapContainer, TileLayer, CircleMarker, Circle, Popup } from 'react-leaflet';
 import { api } from '../../lib/api';
@@ -16,6 +16,10 @@ export default function BrowseMap() {
   const [usingGps, setUsingGps] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [radius, setRadius] = useState(() => loadPreferences().radiusMiles);
+  useEffect(() => {
+    if (!focus) return;
+    api.event(focus).then((e) => setCenter({ lat: e.latitude, lng: e.longitude })).catch(() => undefined);
+  }, [focus]);
   const events = useAsync(() => api.events({ lat: center.lat, lng: center.lng, radius_miles: radius }), [center.lat, center.lng, radius]);
 
   // Location is requested only when the student taps the button; campus center is the fallback.
