@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { useAsync } from '../lib/useAsync';
@@ -7,6 +7,7 @@ import { Async } from '../components/States';
 export default function Welcome() {
   const { userId, signIn } = useSession();
   const navigate = useNavigate();
+  const from = (useLocation().state as { from?: string } | null)?.from || '/';
   const users = useAsync(() => api.users(), []);
   if (userId) return <Navigate to="/" replace />;
 
@@ -25,7 +26,7 @@ export default function Welcome() {
             <ul className="menu">
               {list.map((u) => (
                 <li key={u.user_id}>
-                  <button className="menu-btn" onClick={() => { signIn(u.user_id); navigate('/'); }}>
+                  <button className="menu-btn" onClick={() => { signIn(u.user_id); navigate(from); }}>
                     <span>
                       <strong>{u.name}</strong>
                       <span className="muted small block">{u.role}</span>

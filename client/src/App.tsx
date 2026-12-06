@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './lib/session';
 import { AppLayout } from './components/Layout';
 import { Loading } from './components/States';
@@ -29,7 +29,8 @@ import NotificationsPage from './pages/notifications/NotificationsPage';
 
 function RequireProfile() {
   const { userId, user, loading } = useSession();
-  if (!userId) return <Navigate to="/welcome" replace />;
+  const location = useLocation();
+  if (!userId) return <Navigate to="/welcome" replace state={{ from: location.pathname + location.search }} />;
   if (loading && !user) return <Loading />;
   return <Outlet />;
 }
