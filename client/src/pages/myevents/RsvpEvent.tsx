@@ -20,8 +20,10 @@ export default function RsvpEvent() {
   const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    const existing = data.data?.[1].find((r) => r.event.event_id === eventId);
-    if (existing) setStatus(existing.status);
+    if (!data.data) return;
+    const [events, rsvps] = data.data;
+    if (eventId && !events.some((e) => e.event_id === eventId)) return setEventId('');
+    setStatus(rsvps.find((r) => r.event.event_id === eventId)?.status ?? 'going');
   }, [eventId, data.data]);
 
   const submit = async (e: FormEvent) => {
