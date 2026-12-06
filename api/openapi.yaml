@@ -1,0 +1,575 @@
+openapi: 3.0.3
+info:
+  title: Student Event App API
+  version: 1.0.0
+  description: |
+    Local Express API for the Student Event App (Prototype 2). The client calls only this API;
+    the API talks to Supabase with the service role key. Prototype 2 has no authentication —
+    the acting user is passed as a path parameter or `user_id` field.
+    Errors always use the `Error` schema: 400 invalid input, 403 not allowed, 404 not found, 409 duplicate.
+servers:
+  - url: http://localhost:3000/api
+tags:
+  - name: Meta
+    description: Health check and lookup lists
+  - name: Events
+    description: Browse, view, create and edit events
+  - name: Organizations
+    description: Clubs and organizations
+  - name: Users
+    description: Profiles and interests
+  - name: Saved Events
+    description: Bookmarks
+  - name: RSVPs
+    description: Join / RSVP
+  - name: Notifications
+    description: Notification Center
+
+paths:
+  /health:
+    get:
+      tags: [Meta]
+      summary: API and database health check
+      responses:
+        '200':
+          description: API is running and Supabase is reachable
+          content:
+            application/json:
+              schema: { type: object, properties: { status: { type: string }, database: { type: string } } }
+              example: { status: ok, database: connected }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /categories:
+    get:
+      tags: [Meta]
+      summary: List active event/interest categories
+      responses:
+        '200':
+          description: Categories ordered by name
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Category' } }
+              example:
+                - { category_id: c0000000-0000-4000-8000-000000000001, category_name: Social, description: 'Mixers, game nights and hangouts', is_active: true }
+
+  /events:
+    get:
+      tags: [Events]
+      summary: Browse / filter / search upcoming events (Discover, Filter Events, Browse Map)
+      description: Returns events that have not ended, ordered by start time. When `lat`/`lng` are given, adds `distance_miles`, keeps events within `radius_miles` and sorts by distance.
+      parameters:
+        - { name: category_id, in: query, schema: { type: string, format: uuid }, description: Only this category }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: 'Case-insensitive search in name, description and location' }
+        - { name: from, in: query, schema: { type: string, format: date-time }, description: 'Events ending after this time (default: now)' }
+        - { name: to, in: query, schema: { type: string, format: date-time }, description: Events starting before this time }
+        - { name: lat, in: query, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lng, in: query, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: radius_miles, in: query, schema: { type: number, default: 5, minimum: 0.1, maximum: 500 } }
+      responses:
+        '200':
+          description: Matching events
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Event' } }
+              examples:
+                upcoming: { $ref: '#/components/examples/EventList' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Events]
+      summary: Create / Post an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [creator_user_id]
+                  properties: { creator_user_id: { type: string, format: uuid } }
+                - $ref: '#/components/schemas/EventInput'
+            example:
+              creator_user_id: a0000000-0000-4000-8000-000000000002
+              category_id: c0000000-0000-4000-8000-000000000003
+              organization_id: b0000000-0000-4000-8000-000000000001
+              event_name: Spring Club Fair
+              description: Meet 60+ student clubs and sign up for meetings.
+              start_time: '2027-02-10T19:00:00Z'
+              end_time: '2027-02-10T22:00:00Z'
+              location_name: Tower Lawn
+              address: 1 Washington Sq, San Jose, CA 95192
+              latitude: 37.3352
+              longitude: -121.8811
+      responses:
+        '201':
+          description: Event created
+          content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /events/{eventId}:
+    parameters: [{ $ref: '#/components/parameters/EventId' }]
+    get:
+      tags: [Events]
+      summary: View event details (with RSVP and save counts)
+      responses:
+        '200':
+          description: The event
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Events]
+      summary: Edit an event (creator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [user_id]
+                  properties: { user_id: { type: string, format: uuid, description: Acting user; must be the event creator } }
+                - $ref: '#/components/schemas/EventPatch'
+            example: { user_id: a0000000-0000-4000-8000-000000000002, event_name: Transfer Student Welcome Mixer (Updated) }
+      responses:
+        '200':
+          description: Updated event
+          content: { application/json: { schema: { $ref: '#/components/schemas/Event' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/{eventId}/calendar.ics:
+    parameters: [{ $ref: '#/components/parameters/EventId' }]
+    get:
+      tags: [Events]
+      summary: Add Event to Calendar (iCalendar download)
+      responses:
+        '200':
+          description: Single-event .ics file
+          content:
+            text/calendar:
+              schema: { type: string }
+              example: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n...END:VCALENDAR"
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /organizations:
+    get:
+      tags: [Organizations]
+      summary: Find clubs / organizations
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Case-insensitive name search }
+      responses:
+        '200':
+          description: Organizations ordered by name
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Organization' } }
+
+  /organizations/{orgId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Organizations]
+      summary: Organization profile with its upcoming events
+      responses:
+        '200':
+          description: The organization
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Organization'
+                  - type: object
+                    properties: { events: { type: array, items: { $ref: '#/components/schemas/Event' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List profiles (demo "continue as" list)
+      responses:
+        '200':
+          description: Users ordered by name
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/UserSummary' } }
+    post:
+      tags: [Users]
+      summary: Create profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name: { type: string, maxLength: 120 }
+                email: { type: string, format: email }
+                role: { type: string, enum: [student, organizer], default: student }
+            example: { name: Alex Kim, email: alex.kim@student.example.edu, role: student }
+      responses:
+        '201':
+          description: Profile created
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/{userId}:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      tags: [Users]
+      summary: Get profile with interests
+      responses:
+        '200':
+          description: The profile
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Users]
+      summary: Edit profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 120 }
+                email: { type: string, format: email }
+                role: { type: string, enum: [student, organizer] }
+            example: { name: Maya T. Thompson }
+      responses:
+        '200':
+          description: Updated profile
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/{userId}/interests:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    put:
+      tags: [Users]
+      summary: Select interests (replaces the list)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_ids]
+              properties: { category_ids: { type: array, items: { type: string, format: uuid } } }
+            example: { category_ids: [c0000000-0000-4000-8000-000000000001, c0000000-0000-4000-8000-000000000005] }
+      responses:
+        '200':
+          description: Updated profile
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserProfile' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/events:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      tags: [Events]
+      summary: Events created by the user (Manage Events)
+      responses:
+        '200':
+          description: Events ordered by start time
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Event' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/saved-events:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      tags: [Saved Events]
+      summary: View saved events
+      responses:
+        '200':
+          description: Saved events, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    saved_event_id: { type: string, format: uuid }
+                    saved_at: { type: string, format: date-time }
+                    event: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Saved Events]
+      summary: Save / bookmark an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [event_id], properties: { event_id: { type: string, format: uuid } } }
+            example: { event_id: e0000000-0000-4000-8000-000000000001 }
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedEvent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /users/{userId}/saved-events/{eventId}:
+    parameters: [{ $ref: '#/components/parameters/UserId' }, { $ref: '#/components/parameters/EventId' }]
+    delete:
+      tags: [Saved Events]
+      summary: Remove from saved
+      responses:
+        '204': { description: Removed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/rsvps:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      tags: [RSVPs]
+      summary: List the user's RSVPs
+      responses:
+        '200':
+          description: RSVPs, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rsvp_id: { type: string, format: uuid }
+                    status: { $ref: '#/components/schemas/RsvpStatus' }
+                    responded_at: { type: string, format: date-time }
+                    event: { $ref: '#/components/schemas/Event' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/rsvps/{eventId}:
+    parameters: [{ $ref: '#/components/parameters/UserId' }, { $ref: '#/components/parameters/EventId' }]
+    put:
+      tags: [RSVPs]
+      summary: Join / RSVP (create or update the user's single RSVP)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { status: { $ref: '#/components/schemas/RsvpStatus' } } }
+            example: { status: going }
+      responses:
+        '200':
+          description: RSVP saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Rsvp' }
+              example: { rsvp_id: 90000000-0000-4000-8000-000000000001, user_id: a0000000-0000-4000-8000-000000000001, event_id: e0000000-0000-4000-8000-000000000001, status: going, responded_at: '2026-12-06T01:34:21.842Z' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [RSVPs]
+      summary: Cancel RSVP
+      responses:
+        '204': { description: Canceled }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /users/{userId}/notifications:
+    parameters: [{ $ref: '#/components/parameters/UserId' }]
+    get:
+      tags: [Notifications]
+      summary: Notification Center (optionally one type)
+      parameters:
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/NotificationType' } }
+      responses:
+        '200':
+          description: Notifications, newest first
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /notifications/{notificationId}:
+    parameters:
+      - { name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification read or unread
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [is_read], properties: { is_read: { type: boolean } } }
+            example: { is_read: true }
+      responses:
+        '200':
+          description: Updated notification
+          content: { application/json: { schema: { $ref: '#/components/schemas/Notification' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  parameters:
+    EventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid }, example: e0000000-0000-4000-8000-000000000001 }
+    UserId: { name: userId, in: path, required: true, schema: { type: string, format: uuid }, example: a0000000-0000-4000-8000-000000000001 }
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { error: eventId must be a valid UUID } } }
+    Forbidden:
+      description: Not allowed
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { error: Only the event creator can edit this event } } }
+    NotFound:
+      description: Not found
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { error: Event not found } } }
+    Conflict:
+      description: Duplicate record (unique constraint)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' }, example: { error: Duplicate record, details: 'Key (user_id, event_id)=(...) already exists.' } } }
+    ServerError:
+      description: Database or server error
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  examples:
+    EventList:
+      value:
+      - event_id: e0000000-0000-4000-8000-000000000001
+        creator_user_id: a0000000-0000-4000-8000-000000000002
+        organization_id: b0000000-0000-4000-8000-000000000001
+        category_id: c0000000-0000-4000-8000-000000000001
+        event_name: Transfer Student Welcome Mixer
+        description: Meet other transfer students, grab free snacks and learn about clubs on campus.
+        start_time: '2026-12-08T18:00:00+00:00'
+        end_time: '2026-12-08T20:00:00+00:00'
+        location_name: Student Union Ballroom
+        address: 211 S 9th St, San Jose, CA 95112
+        latitude: 37.33635
+        longitude: -121.88081
+        category: { category_id: c0000000-0000-4000-8000-000000000001, category_name: Social }
+        organization: { organization_id: b0000000-0000-4000-8000-000000000001, organization_name: Transfer Student Association, organization_type: club }
+        creator: { user_id: a0000000-0000-4000-8000-000000000002, name: Jordan Rivera }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        details: { type: string }
+    Category:
+      type: object
+      properties:
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        description: { type: string, nullable: true }
+        is_active: { type: boolean }
+    Organization:
+      type: object
+      properties:
+        organization_id: { type: string, format: uuid }
+        organization_name: { type: string }
+        description: { type: string, nullable: true }
+        organization_type: { type: string, enum: [club, school_department, business, community] }
+        contact_email: { type: string, nullable: true }
+    EventInput:
+      type: object
+      required: [category_id, event_name, description, start_time, end_time, location_name, address, latitude, longitude]
+      properties:
+        category_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid, nullable: true }
+        event_name: { type: string, maxLength: 150 }
+        description: { type: string }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time, description: Must be after start_time }
+        location_name: { type: string, maxLength: 150 }
+        address: { type: string, maxLength: 255 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    EventPatch:
+      description: Any subset of EventInput fields
+      type: object
+      properties:
+        category_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid, nullable: true }
+        event_name: { type: string, maxLength: 150 }
+        description: { type: string }
+        start_time: { type: string, format: date-time }
+        end_time: { type: string, format: date-time }
+        location_name: { type: string, maxLength: 150 }
+        address: { type: string, maxLength: 255 }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    Event:
+      allOf:
+        - $ref: '#/components/schemas/EventInput'
+        - type: object
+          properties:
+            event_id: { type: string, format: uuid }
+            creator_user_id: { type: string, format: uuid }
+            category: { type: object, properties: { category_id: { type: string }, category_name: { type: string } } }
+            organization: { type: object, nullable: true, properties: { organization_id: { type: string }, organization_name: { type: string }, organization_type: { type: string } } }
+            creator: { type: object, properties: { user_id: { type: string }, name: { type: string } } }
+            distance_miles: { type: number, description: Only when lat/lng are given }
+    EventDetail:
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          properties:
+            going_count: { type: integer }
+            interested_count: { type: integer }
+            saved_count: { type: integer }
+    UserSummary:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [student, organizer, admin] }
+    UserProfile:
+      allOf:
+        - $ref: '#/components/schemas/UserSummary'
+        - type: object
+          properties:
+            created_at: { type: string, format: date-time }
+            interests:
+              type: array
+              items:
+                type: object
+                properties:
+                  user_interest_id: { type: string, format: uuid }
+                  category: { type: object, properties: { category_id: { type: string }, category_name: { type: string } } }
+    SavedEvent:
+      type: object
+      properties:
+        saved_event_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        saved_at: { type: string, format: date-time }
+    RsvpStatus: { type: string, enum: [going, interested, not_going], default: going }
+    Rsvp:
+      type: object
+      properties:
+        rsvp_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RsvpStatus' }
+        responded_at: { type: string, format: date-time }
+    NotificationType: { type: string, enum: [event_reminder, saved_event_reminder, nearby_event_alert] }
+    Notification:
+      type: object
+      properties:
+        notification_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid, nullable: true }
+        notification_type: { $ref: '#/components/schemas/NotificationType' }
+        message: { type: string }
+        is_read: { type: boolean }
+        created_at: { type: string, format: date-time }
+        event: { type: object, nullable: true, properties: { event_id: { type: string }, event_name: { type: string }, start_time: { type: string }, location_name: { type: string } } }
